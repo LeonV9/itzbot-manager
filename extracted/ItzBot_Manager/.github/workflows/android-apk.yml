@@ -1,0 +1,25 @@
+# Builds the Android APK in Expo's cloud (EAS). Start it manually: GitHub → Actions → "Android APK" → Run workflow.
+# One-time setup: create an Expo access token (expo.dev → Account settings → Access tokens) and store it as the
+# repository secret EXPO_TOKEN, and the repository variable EAS_PROJECT_ID (the id printed by `eas init`).
+# IMPORTANT: run the FIRST build locally and interactively (`cd mobile && eas build -p android --profile preview`) so EAS can generate
+# the Android signing keystore; EAS cannot create one in --non-interactive mode. Later builds then work from this workflow.
+name: Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      profile: { description: "EAS build profile (preview = HTTPS only, preview-insecure = allows plain HTTP)", default: preview, type: choice, options: [preview, preview-insecure, production] }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: expo/expo-github-action@v8
+        with: { eas-version: latest, token: "${{ secrets.EXPO_TOKEN }}" }
+      - run: npm install
+        working-directory: mobile
+      - run: eas build --platform android --profile ${{ inputs.profile }} --non-interactive --no-wait
+        working-directory: mobile
+        env:
+          EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}

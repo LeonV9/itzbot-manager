@@ -1,0 +1,50 @@
+# ItzBot Manager backend image (also contains the worker + shared packages; Node/Python *bot* runtimes live in separate containers).
+#
+# Lockfiles: NO wildcard COPY is used. docker/lock/ is a directory that always exists (it contains .gitkeep), so the build works with
+# or without a pinned lockfile:
+#   * docker/lock/package-lock.json present -> `npm ci` (reproducible); out of sync -> warning, ignored, resolved fresh
+#   * absent                                 -> `npm install` generates package-lock.json
+# Either way the build stage ends with a package-lock.json that is handed to the runtime stage, which installs exactly that tree.
+
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY package.json tsconfig.base.json ./
+COPY shared/package.json shared/
+COPY worker/package.json worker/
+COPY backend/package.json backend/
+COPY docker/lock/ ./.pinned-lock/
+RUN set -e; \
+    if [ -f .pinned-lock/package-lock.json ]; then \
+      cp .pinned-lock/package-lock.json package-lock.json; \
+      npm ci || { echo "WARNING: docker/lock/package-lock.json is out of sync with the package.json files - ignoring it and resolving fresh"; rm -f package-lock.json; npm install; }; \
+    else \
+      echo "No pinned lockfile in docker/lock/ - resolving dependencies fresh (see docker/lock/README.md)"; npm install; \
+    fi; \
+    test -f package-lock.json
+COPY shared shared
+COPY worker worker
+COPY backend backend
+RUN npm run build
+
+# Optional export target:  docker build -f docker/Dockerfile.backend --target lockfile --output type=local,dest=docker/lock .
+# (must stay BEFORE the runtime stage: the last stage is the default build target)
+FROM scratch AS lockfile
+COPY --from=build /app/package-lock.json /package-lock.json
+
+FROM node:20-alpine AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+COPY package.json ./
+COPY shared/package.json shared/
+COPY worker/package.json worker/
+COPY backend/package.json backend/
+COPY --from=build /app/package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app/shared/dist shared/dist
+COPY --from=build /app/worker/dist worker/dist
+COPY --from=build /app/backend/dist backend/dist
+COPY backend/migrations backend/migrations
+USER node
+WORKDIR /app/backend
+EXPOSE 8080
+CMD ["node", "dist/server.js"]

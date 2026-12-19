@@ -1,0 +1,14 @@
+# Option C: your own Caddy/nginx runs in Docker (another compose project) and must reach the backend by name.
+#   1. Find the network your proxy uses:  docker network ls   (e.g. caddy_default)
+#   2. In .env:  PROXY_NETWORK=caddy_default   and leave COMPOSE_PROFILES empty (no bundled Caddy)
+#   3. docker compose -f docker-compose.yml -f docker-compose.proxy-network.yml up -d --build
+#   4. In your Caddyfile:  bots.example.com { reverse_proxy itzbot-backend:8080 }
+services:
+  backend:
+    networks:
+      internal: {}
+      proxy: { aliases: [itzbot-backend] }
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?set PROXY_NETWORK to the Docker network your reverse proxy is attached to}
