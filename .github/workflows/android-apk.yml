@@ -1,0 +1,41 @@
+
+name: Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js installieren
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Expo EAS einrichten
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Abhängigkeiten installieren
+        working-directory: mobile
+        run: npm install
+
+      - name: Expo-Projekt verknüpfen
+        working-directory: mobile
+        run: eas init --id "$EAS_PROJECT_ID" --non-interactive
+        env:
+          EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+
+      - name: APK bauen
+        working-directory: mobile
+        run: eas build --platform android --profile preview --non-interactive
